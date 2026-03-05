@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gemini Rayhan Pro</title>
+
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+<style>
+
+body{
+background:#0e0e10;
+color:white;
+font-family:system-ui;
+overflow:hidden;
+}
+
+.sidebar{
+width:260px;
+background:#161618;
+}
+
+.user-msg{
+background:#3a3a3a;
+padding:10px 18px;
+border-radius:18px;
+align-self:flex-end;
+max-width:75%;
+margin-bottom:10px;
+}
+
+.ai-msg{
+max-width:85%;
+margin-bottom:25px;
+}
+
+#chat-box{
+overflow-y:auto;
+}
+
+.typing{
+border-right:2px solid white;
+animation:blink 1s infinite;
+}
+
+@keyframes blink{
+0%{border-color:transparent}
+50%{border-color:white}
+100%{border-color:transparent}
+}
+
+</style>
+</head>
+
+<body class="flex h-screen">
+
+<!-- SIDEBAR -->
+
+<aside class="sidebar p-4 flex flex-col border-r border-gray-800">
+
+<h2 class="text-xl font-bold mb-8">Gemini Rayhan</h2>
+
+<button onclick="newChat()" class="p-3 bg-blue-600 rounded-lg mb-4">
+New Chat
+</button>
+
+<button onclick="toggleSettings()" class="mt-auto p-3 bg-gray-800 rounded-lg">
+Settings
+</button>
+
+</aside>
+
+<!-- MAIN -->
+
+<main class="flex-1 flex flex-col">
+
+<header class="p-4 border-b border-gray-800 flex justify-between">
+
+<div>Gemini Rayhan Pro</div>
+
+<div id="date"></div>
+
+</header>
+
+<div id="chat-box" class="flex-1 p-6 flex flex-col"></div>
+
+<!-- INPUT -->
+
+<div class="p-4">
+
+<div class="flex gap-2 bg-[#1c1c1f] rounded-xl p-2">
+
+<input type="file" id="file-input" accept="image/*">
+
+<textarea id="user-input" class="flex-1 bg-transparent outline-none"></textarea>
+
+<button id="voice-btn">
+<i class="fa fa-microphone"></i>
+</button>
+
+<button id="send-btn" class="bg-blue-600 p-3 rounded-lg">
+<i class="fa fa-paper-plane"></i>
+</button>
+
+</div>
+
+</div>
+
+</main>
+
+<!-- RIGHT VOICE PANEL -->
+
+<div class="w-16 border-l border-gray-800 flex flex-col items-center gap-8 py-10">
+
+<button id="live-voice" class="text-green-400">
+<i class="fa fa-volume-up"></i>
+</button>
+
+</div>
+
+<!-- SETTINGS -->
+
+<div id="settings" class="fixed inset-0 bg-black/90 hidden items-center justify-center">
+
+<div class="bg-[#1c1c1f] p-6 rounded-xl w-96">
+
+<h2 class="text-xl mb-4">API Settings</h2>
+
+<input id="api-key" placeholder="OpenRouter API Key" class="w-full p-3 bg-black mb-3">
+
+<input id="model-name" placeholder="Model Name" class="w-full p-3 bg-black mb-3">
+
+<button onclick="saveSettings()" class="bg-blue-600 p-3 w-full rounded-lg">
+Save
+</button>
+
+</div>
+
+</div>
+
+<script>
+
+let API_KEY=localStorage.getItem("api")||""
+let MODEL=localStorage.getItem("model")||"google/gemini-2.0-flash-exp:free"
+
+let liveVoice=false
+
+const chatBox=document.getElementById("chat-box")
+const userInput=document.getElementById("user-input")
+
+// time
+
+setInterval(()=>{
+document.getElementById("date").innerText=new Date().toLocaleTimeString()
+},1000)
+
+// new chat
+
+function newChat(){
+
+chatBox.innerHTML=""
+localStorage.removeItem("chat")
+
+}
+
+// save history
+
+function saveChat(){
+
+localStorage.setItem("chat",chatBox.innerHTML)
+
+}
+
+// load history
+
+window.onload=()=>{
+
+const saved=localStorage.getItem("chat")
+
+if(saved)chatBox.innerHTML=saved
+
+}
+
+// settings
+
+function toggleSettings(){
+
+document.getElementById("settings").classList.toggle("hidden")
+
+document.getElementById("api-key").value=API_KEY
+document.getElementById("model-name").value=MODEL
+
+}
+
+function saveSettings(){
+
+API_KEY=document.getElementById("api-key").value
+MODEL=document.getElementById("model-name").value
+
+localStorage.setItem("api",API_KEY)
+localStorage.setItem("model",MODEL)
+
+toggleSettings()
+
+}
+
+// send message
+
+document.getElementById("send-btn").onclick=sendMessage
+
+async function sendMessage(){
+
+let text=userInput.value.trim()
+
+let file=document.getElementById("file-input").files[0]
+
+if(!text && !file)return
+
+appendUser(text)
+
+userInput.value=""
+
+let base64=""
+
+if(file){
+
+base64=await toBase64(file)
+
+}
+
+let typingDiv=appendTyping()
+
+try{
+
+const res=await fetch("https://openrouter.ai/api/v1/chat/completions",{
+
+method:"POST",
+
+headers:{
+"Authorization":`Bearer ${API_KEY}`,
+"Content-Type":"application/json",
+"HTTP-Referer":location.href,
+"X-Title":"Gemini Rayhan"
+},
+
+body:JSON.stringify({
+
+model:MODEL,
+
+messages:[
+
+{role:"user",content:text}
+
+]
+
+})
+
+})
+
+const data=await res.json()
+
+let ai=data?.choices?.[0]?.message?.content||"AI error"
+
+typingDiv.remove()
+
+typeAI(ai)
+
+if(liveVoice) speak(ai)
+
+}catch{
+
+typingDiv.remove()
+
+appendAI("API error")
+
+}
+
+}
+
+// typing animation
+
+function typeAI(text){
+
+let div=document.createElement("div")
+
+div.className="ai-msg"
+
+chatBox.appendChild(div)
+
+let i=0
+
+let interval=setInterval(()=>{
+
+div.innerHTML=text.slice(0,i)
+
+i++
+
+if(i>text.length){
+
+clearInterval(interval)
+
+saveChat()
+
+}
+
+chatBox.scrollTop=chatBox.scrollHeight
+
+},20)
+
+}
+
+// typing placeholder
+
+function appendTyping(){
+
+let div=document.createElement("div")
+
+div.className="ai-msg typing"
+
+div.innerText="AI typing..."
+
+chatBox.appendChild(div)
+
+return div
+
+}
+
+// user msg
+
+function appendUser(text){
+
+let div=document.createElement("div")
+
+div.className="user-msg"
+
+div.innerText=text
+
+chatBox.appendChild(div)
+
+saveChat()
+
+}
+
+// ai msg
+
+function appendAI(text){
+
+let div=document.createElement("div")
+
+div.className="ai-msg"
+
+div.innerText=text
+
+chatBox.appendChild(div)
+
+saveChat()
+
+}
+
+// voice recognition
+
+const rec=window.SpeechRecognition||window.webkitSpeechRecognition
+
+if(rec){
+
+const recognition=new rec()
+
+recognition.lang="bn-BD"
+
+document.getElementById("voice-btn").onclick=()=>recognition.start()
+
+recognition.onresult=e=>{
+
+userInput.value=e.results[0][0].transcript
+
+sendMessage()
+
+}
+
+}
+
+// live voice toggle
+
+document.getElementById("live-voice").onclick=()=>{
+
+liveVoice=!liveVoice
+
+alert("Live Voice "+(liveVoice?"ON":"OFF"))
+
+}
+
+// speak
+
+function speak(text){
+
+let speech=new SpeechSynthesisUtterance(text)
+
+speech.lang="bn-BD"
+
+speechSynthesis.speak(speech)
+
+}
+
+// base64
+
+function toBase64(file){
+
+return new Promise((res,rej)=>{
+
+let reader=new FileReader()
+
+reader.readAsDataURL(file)
+
+reader.onload=()=>res(reader.result)
+
+reader.onerror=error=>rej(error)
+
+})
+
+}
+
+</script>
+
+</body>
+</html>
